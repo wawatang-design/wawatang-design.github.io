@@ -1,0 +1,112 @@
+<!doctype html>
+
+<html lang="zh-CN" class="scroll-smooth">
+
+  <head>
+
+    <meta charset="UTF-8" />
+    <script>
+      (() => {
+        let complete = false, state = 'loading', entryFailed = false, scheduled = false, onlineUsed = false;
+        const key = 'wawa-startup-entry-retry-v1';
+        const chinese = () => new URLSearchParams(location.search).get('lang') === 'zh';
+        const show = next => {
+          if (complete) return;
+          state = next;
+          const loader = document.getElementById('startup-loader');
+          const message = document.getElementById('startup-message');
+          const retry = document.getElementById('startup-retry');
+          if (!loader || !message || !retry) return;
+          loader.dataset.bootState = next;
+          message.hidden = false;
+          message.textContent = next === 'failed'
+            ? chinese() ? '暂时未能加载，请检查网络或切换网络后重试。' : 'Could not load. Check your connection or switch networks, then retry.'
+            : chinese() ? '加载较慢，正在继续。你也可以切换网络后重试。' : 'Loading is taking longer. You can switch networks and try again.';
+          retry.textContent = chinese() ? '重新加载' : 'Retry'; retry.hidden = false;
+          loader.setAttribute('aria-busy', String(next !== 'failed'));
+        };
+        const clearBudget = () => { try { sessionStorage.removeItem(key); } catch {} };
+        const requestRetry = () => {
+          const event = new Event('site-boot-retry', { cancelable: true });
+          if (window.dispatchEvent(event)) location.reload();
+        };
+        const retryEntry = () => {
+          if (complete || scheduled) return;
+          try {
+            const previous = JSON.parse(sessionStorage.getItem(key) || 'null');
+            const same = previous && previous.path === location.pathname + location.search && Date.now() - previous.at < 120000;
+            const attempts = same && Number.isInteger(previous.attempts) ? previous.attempts : 0;
+            if (attempts >= 2) return;
+            sessionStorage.setItem(key, JSON.stringify({ attempts: attempts + 1, at: Date.now(), path: location.pathname + location.search }));
+            scheduled = true; setTimeout(() => { if (!complete) location.reload(); }, 800 * 2 ** attempts);
+          } catch { /* Without storage, keep a manual retry instead of risking a reload loop. */ }
+        };
+        const failedEntry = () => { entryFailed = true; show('failed'); retryEntry(); };
+        window.addEventListener('error', event => {
+          const target = event.target;
+          // Special animation and editor images have their own recovery callbacks.
+          if (target instanceof HTMLImageElement) { target.style.visibility = 'hidden'; return; }
+          if (target instanceof HTMLScriptElement && target.type === 'module') failedEntry();
+          if (target instanceof HTMLLinkElement && target.rel === 'stylesheet' && /\/assets\/index-[^/]+\.css/.test(target.href)) failedEntry();
+        }, true);
+        let slow;
+        const start = () => { state = 'loading'; clearTimeout(slow); slow = setTimeout(() => { if (state === 'loading') show('slow'); }, 12000); };
+        start(); window.addEventListener('site-boot-started', start);
+        window.addEventListener('site-boot-failed', () => show('failed'));
+        window.addEventListener('site-boot-entry-error', failedEntry);
+        window.addEventListener('site-boot-complete', event => {
+          if (entryFailed) { event.preventDefault(); show('failed'); retryEntry(); return; }
+          complete = true; clearTimeout(slow); clearBudget();
+        });
+        window.addEventListener('online', () => {
+          if (complete || state !== 'failed' || onlineUsed) return;
+          onlineUsed = true; if (entryFailed) retryEntry(); else requestRetry();
+        });
+        document.addEventListener('DOMContentLoaded', () => {
+          document.getElementById('startup-loader').setAttribute('aria-label', chinese() ? '正在准备网站' : 'Preparing website');
+          if (state !== 'loading') show(state);
+          document.getElementById('startup-retry').addEventListener('click', () => { clearBudget(); requestRetry(); });
+        }, { once: true });
+      })();
+    </script>
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="author" content="WAWA TANG" />
+
+    <title>WAWA Tang Portfolio</title>
+
+    <meta name="description" content="汤雯婕 WAWA Tang，深圳视觉设计师、创意指导与插画师。专注商业视觉、虚拟造型、潮流动效与插画创作，欢迎项目合作。" />
+
+    <meta property="og:title" content="WAWA Tang Portfolio" />
+
+    <meta property="og:description" content="汤雯婕 WAWA Tang，深圳视觉设计师、创意指导与插画师。专注商业视觉、虚拟造型、潮流动效与插画创作，欢迎项目合作。" />
+
+    <meta property="og:type" content="website" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link href="/assets/fonts/fonts.css?v=6d9b7e30356b" rel="stylesheet">
+
+    <link rel="icon" type="image/webp" href="/assets/about/frog-logo-alternate.webp?v=d11b63d4c7e3">
+
+    <script type="module" crossorigin src="/assets/index-tDFx4D0R.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DnuZPBI3.css">
+  </head>
+
+  <body class="bg-page-background text-[#141414] antialiased selection:bg-neutral-900 selection:text-white">
+
+    <div id="startup-loader" role="progressbar" aria-label="Preparing website" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-busy="true" style="position:fixed;inset:0;z-index:10000;display:grid;place-content:center;gap:16px;text-align:center;background:#fff;color:#141414;font:400 12px/1.4 Arial,sans-serif;font-variant-numeric:tabular-nums">
+      <span id="startup-progress">0%</span>
+      <span id="startup-message" role="status" hidden style="max-width:min(320px,80vw);margin:auto"></span>
+      <noscript>Please enable JavaScript to view this website. 请启用 JavaScript 后重试。</noscript>
+      <button id="startup-retry" type="button" hidden style="font:inherit;color:inherit;background:none;border:0;padding:12px;cursor:pointer"></button>
+    </div>
+    <div id="root"></div>
+
+
+  </body>
+
+</html>
+
+
+
